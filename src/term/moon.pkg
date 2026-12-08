@@ -1,0 +1,10 @@
+import {
+  "moonbitlang/core/async/tty",
+  "moonbitlang/core/encoding/utf8",
+}
+
+supported_targets = "native"
+
+options(
+  "native-stub": [ "term.c" ],
+)
