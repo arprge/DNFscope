@@ -263,7 +263,7 @@ test "repo origin loads after pending scan" {
 
   let repos : Map[String, String] = Map([])
   repos.set("fd-find.x86_64|9.1.0-1.fc45", "updates")
-  ignore(m.update(Msg::RepoDone(m.all, repos, None)))
+  ignore(m.update(Msg::RepoDone(m.all, repos, m.scan_gen, None)))
   assert_true(m.repo_loaded && !m.repo_loading && !m.repo_failed)
   assert_eq(m.all[0].repo, "updates")
 }

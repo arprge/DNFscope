@@ -1,5 +1,9 @@
 ///|
-pub async fn run_list() -> Unit {
+pub async fn run_list(
+  all? : Bool = false,
+  kind? : @dnf.KindFilter = @dnf.KindFilter::KindAll,
+  sort? : @dnf.SortMode = @dnf.SortMode::SortDate,
+) -> Unit {
   let mut fp = ""
   let mut fp_ok = false
   let mut pkgs : Array[@dnf.Package] = []
@@ -29,20 +33,25 @@ pub async fn run_list() -> Unit {
     }
   }
 
-  let default_filters = @dnf.Filters::default()
-  let mut shown = 0
+  let filters = @dnf.Filters::default()
+  filters.all_user = all
+  let sort_desc = sort == @dnf.SortMode::SortDate
+  let (visible, _counts) = @dnf.filter_and_sort(
+    pkgs,
+    filters,
+    kind,
+    "",
+    sort,
+    sort_desc,
+  )
   let out = StringBuilder()
-  for p in pkgs {
-    if !default_filters.allows(p) {
-      continue
-    }
+  for p in visible {
     let cmds = p.commands.join(",")
     out.write_string(
       "\{p.kind_label()}\t\{p.name}\t\{cmds}\t\{human_size(p.size)}\t\{fmt_date(p.install_time)}\t\{p.summary}\n",
     )
-    shown += 1
   }
   @stdio.stdout.write(@utf8.encode(out.to_string())[:])
-  let summary = "\{shown} shown · \{pkgs.length()} user packages · base=\{base_found} · cache=\{from_cache}\n"
+  let summary = "\{visible.length()} shown · \{pkgs.length()} user packages · base=\{base_found} · cache=\{from_cache}\n"
   @stdio.stderr.write(@utf8.encode(summary)[:])
 }

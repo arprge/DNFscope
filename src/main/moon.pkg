@@ -1,5 +1,6 @@
 import {
   "dnf-tui/app" @app,
+  "dnf-tui/dnf" @dnf,
   "moonbitlang/core/async/stdio",
   "moonbitlang/core/encoding/utf8",
   "moonbitlang/core/env",
