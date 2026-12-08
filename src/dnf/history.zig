@@ -163,6 +163,7 @@ fn fetchHistoryInfo(alloc: Allocator, io: std.Io, id: i64) !std.json.Parsed([]Hi
 
     const parsed = try std.json.parseFromSlice([]HistInfo, alloc, res.stdout, .{
         .ignore_unknown_fields = true,
+        .allocate = .alloc_always,
     });
     errdefer parsed.deinit();
 
@@ -245,4 +246,17 @@ test "nevraKey and isImageBuild" {
     try std.testing.expect(isImageBuild("dnf5 --installroot=/mnt/sysimage install @core"));
     try std.testing.expect(isImageBuild("dnf5 --config /tmp/kiwi_dnf5.config install bash"));
     try std.testing.expect(!isImageBuild("dnf5 install anaconda"));
+
+    // Verify HistInfo JSON parsing with .allocate = .alloc_always survives input buffer free
+    const json_buf = try alloc.dupe(u8, "[{\"id\":1,\"description\":\"dnf5 --installroot=/mnt install core\",\"rpmdb_version_begin\":\"" ++ empty_rpmdb ++ "\",\"status\":\"Ok\",\"packages\":[{\"nevra\":\"bash-5.2-1.fc42.x86_64\",\"action\":\"Install\"}]}]");
+    var parsed = try std.json.parseFromSlice([]HistInfo, alloc, json_buf, .{
+        .ignore_unknown_fields = true,
+        .allocate = .alloc_always,
+    });
+    alloc.free(json_buf);
+    defer parsed.deinit();
+
+    try std.testing.expectEqual(@as(usize, 1), parsed.value.len);
+    try std.testing.expectEqualStrings("Ok", parsed.value[0].status);
+    try std.testing.expectEqualStrings("bash-5.2-1.fc42.x86_64", parsed.value[0].packages[0].nevra);
 }
