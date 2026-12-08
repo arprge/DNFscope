@@ -40,13 +40,15 @@ pub const loadDependencies = deps.loadDependencies;
 pub const buildPackages = rpm.buildPackages;
 
 test {
-    _ = package;
-    _ = filters;
-    _ = cache;
-    _ = fingerprint_mod;
-    _ = history;
-    _ = reasons;
-    _ = repos;
-    _ = deps;
-    _ = rpm;
+    const t = @import("std").testing;
+    t.refAllDecls(@This());
+    t.refAllDecls(package);
+    t.refAllDecls(filters);
+    t.refAllDecls(cache);
+    t.refAllDecls(fingerprint_mod);
+    t.refAllDecls(history);
+    t.refAllDecls(reasons);
+    t.refAllDecls(repos);
+    t.refAllDecls(deps);
+    t.refAllDecls(rpm);
 }

@@ -744,4 +744,3 @@ test "renderFrame produces synchronized output for split, narrow, and help modal
     try renderFrame(&fb, &st);
     try std.testing.expect(std.mem.indexOf(u8, fb.items(), "DNFscope Help") != null);
 }
-

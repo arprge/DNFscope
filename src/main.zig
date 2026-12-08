@@ -145,3 +145,7 @@ test "parseArgsSlice parses flags and rejects invalid options" {
     try std.testing.expectError(error.InvalidKind, parseArgsSlice(&.{ "--kind", "nope" }));
     try std.testing.expectError(error.InvalidSort, parseArgsSlice(&.{ "--sort", "nope" }));
 }
+
+test {
+    std.testing.refAllDecls(@This());
+}

@@ -58,4 +58,25 @@ pub fn build(b: *std.Build) void {
     test_step.dependOn(&b.addRunArtifact(dnf_tests).step);
     test_step.dependOn(&b.addRunArtifact(app_tests).step);
     test_step.dependOn(&b.addRunArtifact(main_tests).step);
+
+    const fmt_paths = [_]std.Build.LazyPath{
+        b.path("src"),
+        b.path("build.zig"),
+        b.path("build.zig.zon"),
+    };
+
+    const fmt_step = b.step("fmt", "Format all Zig source files");
+    fmt_step.dependOn(&b.addFmt(.{
+        .paths = &fmt_paths,
+    }).step);
+
+    const fmt_check = b.addFmt(.{
+        .paths = &fmt_paths,
+        .check = true,
+    });
+
+    const check_step = b.step("check", "Run formatting check, full compilation, and all tests");
+    check_step.dependOn(&fmt_check.step);
+    check_step.dependOn(b.getInstallStep());
+    check_step.dependOn(test_step);
 }

@@ -17,7 +17,9 @@ pub const Terminal = tty.Terminal;
 pub const Winsize = tty.Winsize;
 
 test {
-    _ = ansi;
-    _ = input;
-    _ = tty;
+    const t = @import("std").testing;
+    t.refAllDecls(@This());
+    t.refAllDecls(ansi);
+    t.refAllDecls(input);
+    t.refAllDecls(tty);
 }

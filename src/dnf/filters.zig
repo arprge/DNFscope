@@ -35,7 +35,7 @@ pub const SortMode = enum(u2) {
     }
 
     pub fn next(self: SortMode) SortMode {
-        return @enumFromInt(@as(u2, @intCast((@as(u8, @intFromEnum(self)) + 1) % 4)));
+        return @fromBackingInt(@intCast(@as(u2, @intCast((@as(u8, @backingInt(self)) + 1) % 4))));
     }
 };
 
@@ -50,10 +50,10 @@ pub const KindFilter = enum(u2) {
     pkg = 3,
 
     pub fn next(self: KindFilter, delta: i32) KindFilter {
-        const cur: i32 = @intCast(@intFromEnum(self));
+        const cur: i32 = @intCast(@backingInt(self));
         const n: i32 = @intCast(kind_count);
         const idx: u2 = @intCast(@mod(cur + delta, n));
-        return @enumFromInt(idx);
+        return @fromBackingInt(@intCast(idx));
     }
 
     pub fn label(self: KindFilter) []const u8 {
@@ -139,8 +139,8 @@ pub fn filterAndSort(
         if (!filters.allows(p)) continue;
         if (q.len > 0 and !matches(p, q)) continue;
         const k = kindOf(p);
-        counts[@intFromEnum(KindFilter.all)] += 1;
-        counts[@intFromEnum(k)] += 1;
+        counts[@backingInt(KindFilter.all)] += 1;
+        counts[@backingInt(k)] += 1;
         if (kind != .all and kind != k) continue;
         try dst.append(alloc, p);
     }

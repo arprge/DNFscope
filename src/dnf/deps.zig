@@ -19,7 +19,7 @@ pub const DependencyMode = enum(u2) {
     }
 
     pub fn next(self: DependencyMode) DependencyMode {
-        return @enumFromInt((@intFromEnum(self) + 1) % 3);
+        return @fromBackingInt(@intCast((@backingInt(self) + 1) % 3));
     }
 };
 

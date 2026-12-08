@@ -798,4 +798,3 @@ test "State drops stale async results via generation guards" {
     } });
     try std.testing.expectEqual(@as(usize, 0), st.deps_map.count());
 }
-

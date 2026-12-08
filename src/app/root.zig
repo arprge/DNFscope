@@ -16,9 +16,13 @@ pub const runList = list.runList;
 pub const runTui = tui.runTui;
 
 test {
-    _ = theme;
-    _ = format;
-    _ = layout;
-    _ = state;
-    _ = render;
+    const t = @import("std").testing;
+    t.refAllDecls(@This());
+    t.refAllDecls(theme);
+    t.refAllDecls(format);
+    t.refAllDecls(layout);
+    t.refAllDecls(state);
+    t.refAllDecls(render);
+    t.refAllDecls(list);
+    t.refAllDecls(tui);
 }
