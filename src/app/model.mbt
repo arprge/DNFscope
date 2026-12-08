@@ -53,6 +53,8 @@ pub(all) struct Model {
   mut deps_mode : @dnf.DependencyMode
   mut deps_loading : String
   mut deps_offset : Int
+  mut scan_gen : Int
+  mut deps_gen : Int
   deps : Map[String, @dnf.DependencyResult]
 }
 
@@ -96,6 +98,8 @@ pub fn base_model(icons : Bool) -> Model {
     deps_mode: @dnf.DependencyMode::DepNone,
     deps_loading: "",
     deps_offset: 0,
+    scan_gen: 0,
+    deps_gen: 0,
     deps: {},
   }
   m.resize(100, 30)

@@ -8,9 +8,9 @@ pub(all) enum Msg {
   FlashTick
   CopyDone(String, String?)
   ClearNotice(String)
-  DepsDone(String, @dnf.DependencyResult)
+  DepsDone(String, Int, @dnf.DependencyResult)
   ScanDone(Array[@dnf.Package], String, Bool, Bool, Bool, String?)
-  RepoDone(Array[@dnf.Package], Map[String, String], String?)
+  RepoDone(Array[@dnf.Package], Map[String, String], Int, String?)
 }
 
 ///|
@@ -21,8 +21,9 @@ pub(all) enum Cmd {
   FlashTick
   NoticeTimer(String)
   Refresh(String, Bool, Bool)
-  LoadRepos(Array[@dnf.Package])
-  LoadDeps(@dnf.Package)
+  LoadRepos(Array[@dnf.Package], Int)
+  LoadDeps(@dnf.Package, Int)
+  SaveCache(String, Bool, Array[@dnf.Package])
   CopyName(String)
 }
 
@@ -48,27 +49,54 @@ pub async fn refresh_cmd(
 }
 
 ///|
-pub async fn load_repo_sources(pkgs : Array[@dnf.Package]) -> Msg {
+pub async fn load_repo_sources(
+  pkgs : Array[@dnf.Package],
+  scan_gen : Int,
+) -> Msg {
   let repos = @dnf.load_installed_repos() catch {
-    err => return Msg::RepoDone(pkgs, {}, Some("\{err}"))
+    err => return Msg::RepoDone(pkgs, {}, scan_gen, Some("\{err}"))
   }
-  Msg::RepoDone(pkgs, repos, None)
+  Msg::RepoDone(pkgs, repos, scan_gen, None)
 }
 
 ///|
-pub async fn load_dependencies_cmd(p : @dnf.Package) -> Msg {
+pub async fn load_dependencies_cmd(p : @dnf.Package, deps_gen : Int) -> Msg {
   let res = @dnf.load_dependencies(p)
-  Msg::DepsDone(p.key(), res)
+  Msg::DepsDone(p.key(), deps_gen, res)
+}
+
+///|
+fn clipboard_candidates(
+  wayland : String?,
+  display : String?,
+) -> Array[(String, Array[String])] {
+  let wl = ("wl-copy", ([] : Array[String]))
+  let xclip = ("xclip", ["-selection", "clipboard"])
+  let xsel = ("xsel", ["--clipboard", "--input"])
+  let pb = ("pbcopy", ([] : Array[String]))
+  let has_wayland = match wayland {
+    Some(v) => v != ""
+    None => false
+  }
+  let has_x11 = match display {
+    Some(v) => v != ""
+    None => false
+  }
+  if has_wayland {
+    [wl, xclip, xsel, pb]
+  } else if has_x11 {
+    [xclip, xsel, wl, pb]
+  } else {
+    [wl, xclip, xsel, pb]
+  }
 }
 
 ///|
 pub async fn copy_package_name(name : String) -> Msg {
-  let candidates : Array[(String, Array[String])] = [
-    ("wl-copy", []),
-    ("xclip", ["-selection", "clipboard"]),
-    ("xsel", ["--clipboard", "--input"]),
-    ("pbcopy", []),
-  ]
+  let candidates = clipboard_candidates(
+    @env.get_env_var("WAYLAND_DISPLAY"),
+    @env.get_env_var("DISPLAY"),
+  )
   for cand in candidates {
     let (bin, args) = cand
     let ok = try {

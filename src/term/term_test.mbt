@@ -79,6 +79,9 @@ test "parse input keys and sgr mouse" {
 ///|
 test "format date" {
   inspect(@term.format_date(0L), content="?")
+  inspect(@term.format_date(-100L), content="?")
+  inspect(@term.format_date(1709208000L), content="2024-02-29")
+  inspect(@term.format_date(1577880000L), content="2020-01-01")
   let d = @term.format_date(1700000000L)
   assert_true(d.length() == 10)
 }

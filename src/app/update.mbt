@@ -37,10 +37,12 @@ pub fn Model::update(self : Model, msg : Msg) -> Array[Cmd] {
       }
       []
     }
-    Msg::DepsDone(key, result) => {
-      if self.deps_loading == key {
-        self.deps_loading = ""
+    Msg::DepsDone(key, gen, result) => {
+      if gen != self.deps_gen || self.deps_loading != key {
+        return []
       }
+      self.deps_loading = ""
+      guard self.selected() is Some(p) && p.key() == key else { return [] }
       self.deps.set(key, result)
       []
     }
@@ -55,11 +57,15 @@ pub fn Model::update(self : Model, msg : Msg) -> Array[Cmd] {
           self.repo_loading = true
           self.repo_loaded = false
           self.repo_failed = false
-          return [Cmd::LoadRepos(self.all)]
+          return [Cmd::LoadRepos(self.all, self.scan_gen)]
         }
         return []
       }
       self.err = None
+      self.scan_gen += 1
+      self.deps_gen += 1
+      self.deps_loading = ""
+      self.deps.clear()
       self.all = pkgs
       self.fp = fp
       self.base_found = base_found
@@ -71,11 +77,14 @@ pub fn Model::update(self : Model, msg : Msg) -> Array[Cmd] {
       let cmds : Array[Cmd] = [Cmd::FlashTick]
       if self.repo_source && !with_repos {
         self.repo_loading = true
-        cmds.push(Cmd::LoadRepos(self.all))
+        cmds.push(Cmd::LoadRepos(self.all, self.scan_gen))
       }
       cmds
     }
-    Msg::RepoDone(pkgs, repos, err) => {
+    Msg::RepoDone(pkgs, repos, gen, err) => {
+      if gen != self.scan_gen {
+        return []
+      }
       self.repo_loading = false
       if !self.repo_source {
         return []
@@ -91,6 +100,10 @@ pub fn Model::update(self : Model, msg : Msg) -> Array[Cmd] {
         p.repo = repos.get(p.repo_key()).unwrap_or("")
       }
       self.all = pkgs
+      self.rebuild_rows()
+      if self.fp != "" {
+        return [Cmd::SaveCache(self.fp, self.base_found, self.all)]
+      }
       []
     }
   }
@@ -145,8 +158,9 @@ fn Model::toggle_dependencies(
   if self.deps.contains(key) || self.deps_loading == key {
     return []
   }
+  self.deps_gen += 1
   self.deps_loading = key
-  [Cmd::LoadDeps(p)]
+  [Cmd::LoadDeps(p, self.deps_gen)]
 }
 
 ///|
@@ -336,7 +350,7 @@ pub fn Model::handle_key(self : Model, key : @term.Key) -> Array[Cmd] {
       self.repo_loaded = false
       self.repo_loading = true
       if self.all.length() > 0 {
-        return [Cmd::LoadRepos(self.all)]
+        return [Cmd::LoadRepos(self.all, self.scan_gen)]
       }
       return []
     }

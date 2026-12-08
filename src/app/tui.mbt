@@ -3,8 +3,6 @@ fn dispatch_cmds(
   group : @async.TaskGroup,
   q : @aqueue.Queue[Msg],
   cmds : Array[Cmd],
-  fp : String,
-  base_found : Bool,
 ) -> Bool {
   let mut should_quit = false
   for cmd in cmds {
@@ -35,18 +33,16 @@ fn dispatch_cmds(
           let m = refresh_cmd(old_fp, has_data, include_repos)
           q.put(m)
         })
-      Cmd::LoadRepos(pkgs) =>
+      Cmd::LoadRepos(pkgs, scan_gen) =>
+        group.spawn_bg(() => q.put(load_repo_sources(pkgs, scan_gen)))
+      Cmd::LoadDeps(p, deps_gen) =>
+        group.spawn_bg(() => q.put(load_dependencies_cmd(p, deps_gen)))
+      Cmd::SaveCache(fp, base_found, pkgs) =>
         group.spawn_bg(() => {
-          let m = load_repo_sources(pkgs)
-          if m is Msg::RepoDone(ps, _, None) {
-            @dnf.save_cache(fp, base_found, ps) catch {
-              _ => ()
-            }
+          @dnf.save_cache(fp, base_found, pkgs) catch {
+            _ => ()
           }
-          q.put(m)
         })
-      Cmd::LoadDeps(p) =>
-        group.spawn_bg(() => q.put(load_dependencies_cmd(p)))
       Cmd::CopyName(name) =>
         group.spawn_bg(() => q.put(copy_package_name(name)))
     }
@@ -55,8 +51,15 @@ fn dispatch_cmds(
 }
 
 ///|
-async fn render_frame(tty : @term.Term, m : Model) -> Unit {
+async fn render_frame(
+  tty : @term.Term,
+  m : Model,
+  last_frame : String,
+) -> String {
   let view_str = m.view()
+  if view_str == last_frame {
+    return last_frame
+  }
   let lines = view_str.split("\n")
   let buf = StringBuilder()
   buf.write_string("\u{1b}[?2026h\u{1b}[H")
@@ -67,9 +70,11 @@ async fn render_frame(tty : @term.Term, m : Model) -> Unit {
     }
     first = false
     buf.write_string(ln.to_owned())
+    buf.write_string("\u{1b}[K")
   }
   buf.write_string("\u{1b}[J\u{1b}[?2026l")
   tty.write_str(buf.to_string())
+  view_str
 }
 
 ///|
@@ -81,7 +86,7 @@ pub async fn run_tui(icons : Bool) -> Unit {
   let m = new_model(icons)
   let (w, h) = tty.size()
   m.resize(w, h)
-  render_frame(tty, m)
+  let mut last_frame = render_frame(tty, m, "")
 
   let q : @aqueue.Queue[Msg] = @aqueue.Queue(kind=@aqueue.Kind::Unbounded)
 
@@ -92,7 +97,7 @@ pub async fn run_tui(icons : Bool) -> Unit {
     if m.loading {
       init_cmds.push(Cmd::SpinnerTick)
     }
-    ignore(dispatch_cmds(group, q, init_cmds, m.fp, m.base_found))
+    ignore(dispatch_cmds(group, q, init_cmds))
 
     // Terminal input & resize listener
     group.spawn_bg(no_wait=true, () => {
@@ -124,10 +129,10 @@ pub async fn run_tui(icons : Bool) -> Unit {
     while true {
       let msg = q.get()
       let cmds = m.update(msg)
-      if dispatch_cmds(group, q, cmds, m.fp, m.base_found) {
+      if dispatch_cmds(group, q, cmds) {
         break
       }
-      render_frame(tty, m)
+      last_frame = render_frame(tty, m, last_frame)
     }
   })
 }
