@@ -22,30 +22,52 @@ pub const CacheFile = struct {
     }
 };
 
-fn getEnv(name: []const u8) ?[]const u8 {
-    for (std.os.environ) |entry| {
-        const slice = std.mem.span(entry);
-        if (std.mem.indexOfScalar(u8, slice, '=')) |eq| {
-            if (std.mem.eql(u8, slice[0..eq], name)) {
-                return slice[eq + 1 ..];
+fn getEnv(alloc: Allocator, io: std.Io, name: []const u8) ?[]u8 {
+    var file = std.Io.Dir.cwd().openFile(io, "/proc/self/environ", .{}) catch return null;
+    defer file.close(io);
+
+    var raw: std.ArrayList(u8) = .empty;
+    defer raw.deinit(alloc);
+
+    var buf: [4096]u8 = undefined;
+    while (true) {
+        const n = file.readStreaming(io, &.{&buf}) catch return null;
+        if (n == 0) break;
+        raw.appendSlice(alloc, buf[0..n]) catch return null;
+        if (raw.items.len >= 1024 * 1024) break;
+    }
+
+    var entries = std.mem.splitScalar(u8, raw.items, 0);
+    while (entries.next()) |entry| {
+        if (std.mem.indexOfScalar(u8, entry, '=')) |eq| {
+            if (std.mem.eql(u8, entry[0..eq], name)) {
+                return alloc.dupe(u8, entry[eq + 1 ..]) catch null;
             }
         }
     }
     return null;
 }
 
-pub fn cachePath(alloc: Allocator) ![]u8 {
-    if (getEnv("XDG_CACHE_HOME")) |xdg| {
-        if (xdg.len > 0) {
-            return std.fs.path.join(alloc, &.{ xdg, "dnfscope", "packages.json" });
+pub fn resolveCachePath(alloc: Allocator, xdg: ?[]const u8, home: ?[]const u8) ![]u8 {
+    if (xdg) |x| {
+        if (x.len > 0) {
+            return std.fs.path.join(alloc, &.{ x, "dnfscope", "packages.json" });
         }
     }
-    if (getEnv("HOME")) |home| {
-        if (home.len > 0) {
-            return std.fs.path.join(alloc, &.{ home, ".cache", "dnfscope", "packages.json" });
+    if (home) |h| {
+        if (h.len > 0) {
+            return std.fs.path.join(alloc, &.{ h, ".cache", "dnfscope", "packages.json" });
         }
     }
     return error.NoCacheDir;
+}
+
+pub fn cachePath(alloc: Allocator, io: std.Io) ![]u8 {
+    const xdg = getEnv(alloc, io, "XDG_CACHE_HOME");
+    defer if (xdg) |x| alloc.free(x);
+    const home = getEnv(alloc, io, "HOME");
+    defer if (home) |h| alloc.free(h);
+    return resolveCachePath(alloc, xdg, home);
 }
 
 fn clonePackage(alloc: Allocator, src: Package) !Package {
@@ -98,7 +120,7 @@ fn clonePackage(alloc: Allocator, src: Package) !Package {
 
 /// Loads and validates the cached package list from `$XDG_CACHE_HOME/dnfscope/packages.json`.
 pub fn readCache(alloc: Allocator, io: std.Io) !CacheFile {
-    const path = try cachePath(alloc);
+    const path = try cachePath(alloc, io);
     defer alloc.free(path);
     return readCacheFromPath(alloc, io, path);
 }
@@ -141,7 +163,7 @@ pub fn readCacheFromPath(alloc: Allocator, io: std.Io, path: []const u8) !CacheF
 
 /// Stores the derived package list atomically.
 pub fn saveCache(alloc: Allocator, io: std.Io, fp: []const u8, base_found: bool, pkgs: []const Package) !void {
-    const path = try cachePath(alloc);
+    const path = try cachePath(alloc, io);
     defer alloc.free(path);
     return saveCacheToPath(alloc, io, path, fp, base_found, pkgs);
 }
@@ -232,4 +254,22 @@ test "cache round-trip and schema validation" {
         .data = "{\"schema\":999,\"fingerprint\":\"x\",\"base_found\":false,\"packages\":[]}",
     });
     try std.testing.expectError(error.CacheSchemaMismatch, readCacheFromPath(alloc, io, bad_path));
+
+    // Verify resolveCachePath and cachePath
+    const cp_xdg = try resolveCachePath(alloc, "/tmp/xdg", "/home/user");
+    defer alloc.free(cp_xdg);
+    try std.testing.expectEqualStrings("/tmp/xdg/dnfscope/packages.json", cp_xdg);
+
+    const cp_home = try resolveCachePath(alloc, null, "/home/user");
+    defer alloc.free(cp_home);
+    try std.testing.expectEqualStrings("/home/user/.cache/dnfscope/packages.json", cp_home);
+
+    try std.testing.expectError(error.NoCacheDir, resolveCachePath(alloc, null, null));
+
+    if (cachePath(alloc, io)) |cp| {
+        defer alloc.free(cp);
+        try std.testing.expect(std.mem.endsWith(u8, cp, "/dnfscope/packages.json"));
+    } else |err| {
+        try std.testing.expectEqual(error.NoCacheDir, err);
+    }
 }
