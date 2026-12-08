@@ -39,19 +39,38 @@ pub fn DependencyResult::line_count(
 }
 
 ///|
+fn arch_provides_tag(arch : String) -> String? {
+  match arch {
+    "x86_64" => Some("(x86-64)")
+    "i686" => Some("(x86-32)")
+    "aarch64" => Some("(aarch-64)")
+    "ppc64le" => Some("(ppc-64)")
+    "s390x" => Some("(s390-64)")
+    _ => None
+  }
+}
+
+///|
 /// LoadDependencies reads the selected package's requires and reverse
 /// dependencies.
 pub async fn load_dependencies(p : Package) -> DependencyResult {
   let key = p.key()
   @async.with_timeout(15_000, async fn() {
-    let out = run_cmd("rpm", ["-q", "--requires", key])
-    let requires = parse_dependencies(out)
-    let args : Array[String] = ["-q", "--whatrequires", p.name]
-    if p.arch == "x86_64" || p.arch == "i686" {
-      args.push("\{p.name}(x86-64)")
-    }
-    let reverse = run_cmd("rpm", args) catch { _ => "" }
-    let required_by = parse_required_by(reverse, key)
+    let mut requires : Array[String] = []
+    let mut required_by : Array[String] = []
+    @async.with_task_group(group => {
+      group.spawn_bg(async fn() {
+        let out = run_cmd("rpm", ["-q", "--requires", key])
+        requires = parse_dependencies(out)
+      })
+      let args : Array[String] = ["-q", "--whatrequires", p.name]
+      match arch_provides_tag(p.arch) {
+        Some(tag) => args.push("\{p.name}\{tag}")
+        None => ()
+      }
+      let reverse = run_cmd("rpm", args) catch { _ => "" }
+      required_by = parse_required_by(reverse, key)
+    })
     { requires, required_by, err: None, }
   }) catch {
     err =>

@@ -15,9 +15,13 @@ async fn fingerprint_dirs(state_dir : String, db_dir : String) -> String {
   let h = Sha256::new()
   for name in ["system.toml", "packages.toml", "nevras.toml"] {
     let p = @path.Path(state_dir).join(@path.Path(name)).to_string()
-    let b = @fs.read_binary(p)
-    h.update_string("\{name}:\{b.length()}:")
-    h.update(b)
+    if !@fs.exists(p) {
+      h.update_string("|\{p}:missing")
+    } else {
+      let b = @fs.read_binary(p)
+      h.update_string("\{name}:\{b.length()}:")
+      h.update(b)
+    }
   }
   let paths : Array[String] = [
     @path.Path(state_dir)
